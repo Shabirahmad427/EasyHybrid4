@@ -2085,7 +2085,7 @@ class pDynamoSession (pSimulations, pAnalysis, ModifyRepInVismol, LoadAndSaveDat
                     system.DefineNBModel (NBModelORCA.WithDefaults ( )) # this is correct, it's the same
                 
                 elif parameters['qcengine'] == 'MOPAC':
-                    system.DefineNBModel (NBModelMOPAC.WithDefaults ( )) # this is temporary
+                    system.DefineNBModel (NBModelORCA.WithDefaults ( )) # QCModelMOPAC reads the same point-charge file
                 
                 elif parameters['qcengine'] == 'DFTB+':
                     system.DefineNBModel (NBModelDFTB.WithDefaults ( ))

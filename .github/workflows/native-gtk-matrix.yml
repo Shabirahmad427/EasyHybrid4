@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Monday and Thursday, 05:23 UTC, on main. Keeps main's caches inside
+    # GitHub's 7-day limit (pull requests can only reuse main's caches) and
+    # shows runner or package breakage before a pull request meets it.
+    - cron: "23 5 * * 1,4"
   workflow_dispatch:
     inputs:
       scope:
@@ -22,6 +27,11 @@ on:
 
 permissions:
   contents: read
+
+# A new commit makes the pull request's previous matrix obsolete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   # Maintainer pDynamo3 fork commit built in every cell for the full
@@ -132,10 +142,13 @@ jobs:
           # Keep Pillow out of the conda solve: its libjpeg-turbo dependency
           # conflicts with GTK 4.8's legacy jpeg=9e requirement. Install it
           # after GTK has been resolved below.
+          # GTK 4.8 on Linux: with libglvnd 1.7.1 GtkGLArea never renders
+          # ("fb setup not supported (8cd7)"); 1.7.0 works.
           create-args: >-
             python=3.12
             gtk4=${{ matrix.gtk == '4.8' && '4.8.2' || matrix.gtk == '4.10' && '4.10.1' || matrix.gtk == '4.12' && '4.12.1' || matrix.gtk == '4.14' && '4.14.1' || matrix.gtk == '4.20' && '4.20.3' || matrix.gtk == '4.22' && '4.22.5' || '4.24.1' }}
             ${{ matrix.gtk == '4.8' && 'jpeg=9e' || '' }}
+            ${{ matrix.os == 'linux-x86_64' && matrix.gtk == '4.8' && 'libglvnd=1.7.0' || '' }}
             ${{ matrix.os == 'windows-x86_64' && (matrix.gtk == '4.8' || matrix.gtk == '4.10') && 'libglib=2.78.4=h16e383f_0 glib-tools=2.78.4=h12be248_0 libiconv=1.17 --skip-run-link-scripts' || '' }}
             glib-tools
             pygobject
@@ -655,13 +668,18 @@ jobs:
           compiler_version=$(pacman -Q mingw-w64-ucrt-x86_64-gcc | awk '{print $2}')
           ccache_version=$(ccache --version | awk 'NR == 1 {print $3}')
           echo "fingerprint=${compiler_version}-${ccache_version}" >> "$GITHUB_OUTPUT"
+          # MSYS2 is rolling: new library headers make every cached object
+          # miss, so save a fresh cache whenever the package set changes.
+          echo "packages=$(pacman -Q | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Restore GTK compiler cache
         id: gtk-ccache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/gtk-ccache
-          key: gtk-ccache-msys2-${{ matrix.version }}-${{ matrix.sha256 }}-${{ steps.gtk-compiler.outputs.fingerprint }}
+          key: gtk-ccache-msys2-${{ matrix.version }}-${{ matrix.sha256 }}-${{ steps.gtk-compiler.outputs.fingerprint }}-${{ steps.gtk-compiler.outputs.packages }}
+          restore-keys: |
+            gtk-ccache-msys2-${{ matrix.version }}-${{ matrix.sha256 }}-${{ steps.gtk-compiler.outputs.fingerprint }}
 
       - name: Build and install GTK ${{ matrix.version }} from source
         run: |
