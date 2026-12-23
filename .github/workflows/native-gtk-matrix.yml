@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Monday and Thursday, 05:23 UTC, on main. Keeps main's caches inside
+    # GitHub's 7-day limit (pull requests can only reuse main's caches) and
+    # shows runner or package breakage before a pull request meets it.
+    - cron: "23 5 * * 1,4"
   workflow_dispatch:
     inputs:
       scope:
