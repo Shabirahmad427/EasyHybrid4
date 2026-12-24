@@ -1,6 +1,37 @@
 # EasyHybrid4 Development and Compatibility Report
 
-**Report date:** 2026-11-01
+**Report date:** 2026-12-23
+
+**EH4-410 MOPAC QC/MM and startup (2026-12-23):** choosing MOPAC for part of
+a system with an MM model raised a `NameError`, because the session used
+`NBModelMOPAC`, which does not exist. It now uses `NBModelORCA`, as xTB does.
+The bundled `QCModelMOPAC.py` also lacked `1SCF GRADIENTS`: MOPAC optimized
+the geometry and returned the energy of a different structure, and gradient
+requests crashed. The application uses the copy inside pDynamo3, not the
+bundled file, so PR #48 alone is not enough: pDynamo3 needs the same fixes
+(`aaa476a` or later). **Recalculate MOPAC energies made with an earlier copy of
+the model.** MM charges now use MOPAC's `QMMM` keyword. For a
+water dimer, the AM1 coupling is -20.48 kJ/mol against -20.46 kJ/mol from
+pDynamo3's own AM1, and gradients agree with finite differences to
+0.031 kJ/mol/Å. The application also failed to start when another installed
+package provided a top-level `util`; `src/` is now first on the import path.
+PR #48 (head `4726a51`, merged `180756b`) passed full native run
+[`51371031591`](https://github.com/Shabirahmad427/EasyHybrid4/actions/runs/51371031591)
+**32/32**, and `main` passed
+[`51376641713`](https://github.com/Shabirahmad427/EasyHybrid4/actions/runs/51376641713)
+**32/32**. CI does not run MOPAC, the pinned pDynamo3 `08f73f5` contains no
+MOPAC model, and `install.py` copies only the xTB model; see EH4-411.
+
+**EH4-511 GTK 4.8 Linux cell and Windows compiler cache (2026-12-23):** the
+first PR #48 matrix,
+[`51365809060`](https://github.com/Shabirahmad427/EasyHybrid4/actions/runs/51365809060),
+failed only in GTK 4.8 / Linux: with libglvnd 1.7.1, GTK 4.8.2 reports
+`fb setup not supported (8cd7)` and `GtkGLArea` never renders. Locally, 1.7.1
+failed every smoke run and 1.7.0 passed every one with otherwise equal
+packages, so that cell holds `libglvnd=1.7.0` (see KL-013). The Windows GTK
+source builds restored a stale compiler cache in all 23 runs checked, with
+41/738 hits; the cache key now includes the installed MSYS2 packages. See
+Section 5.2 for the timings.
 
 **EH4-409 relaxed-scan step validation (2026-11-01):** a macOS scan launch
 reached the worker but failed in `surface_scan.write_header()` because the
@@ -1665,6 +1696,16 @@ build-step reductions of 78–91%. The full 30-cell PR matrix passed in
 `40129629714`; all six compiler caches are now available in main scope. The
 cache excludes installed GTK prefixes.
 
+By late October the Windows caches had gone stale: MSYS2 is a rolling
+distribution, and new library headers made almost every cached object miss
+while the unchanged key prevented a new save. Since PR #48 the key includes
+the installed package set. In run `51371031591` the GTK 4.18.6 build had
+733/738 hits (66 s, was 622 s) and GTK 4.16.13 had 749/754 (41 s, was 344 s).
+The whole PR run still took 25 minutes, against 19–21 in November; Intel macOS
+cells finished last. A new commit cancels the PR's previous matrix, and a
+scheduled matrix runs on `main` on Mondays and Thursdays at 05:23 UTC to
+keep its caches inside GitHub's 7-day limit and to show package breakage early.
+
 The workflow does not replace dated manual checks for macOS Retina/trackpad or
 physical GPUs; those remain separate native-hardware evidence.
 
@@ -1946,6 +1987,8 @@ does not prove native behavior.
 | KL-009 | Builder-tool validation behavior differs across GTK minors. | GTK 4.14.5 tool validates 53/53 Glades; GTK 4.8.2 tool validates 19/53 and reports 34 unresolved signal names. EasyHybrid's loader successfully parses 53/53 using both runtimes. | EH4-102/501/502; retain the callback-aware loader validation. |
 | KL-010 | Removed/deprecated API inventory incomplete. | A targeted scan found guarded GTK 4.8 APIs; no exhaustive audit. | EH4-106. |
 | KL-012 | Icon-theme critical appears if GTK application registration occurs with no Gdk display. | Minimal app reproduces both icon-theme criticals and Gtk.py initialization exception with `Gdk.Display.get_default() is None` under GTK 4.8.2 and 4.14.5. GDB traces the call to GTK/GIO application startup. Guarded real-display `Gtk.ApplicationWindow` smoke passes on both versions. No EasyHybrid icon/resource defect found. | Keep GTK GUI test setup display-aware; EH4-102 orderly full-app startup/close remains in progress. |
+| KL-013 | GTK 4.8 on Linux may not render molecules with libglvnd 1.7.1. | GTK 4.8.2 with conda-forge libglvnd 1.7.1: `fb setup not supported (8cd7)`; 1.7.0 works. The other Linux GTK cells pass with current packages. | Use `libglvnd=1.7.0` with GTK 4.8, or a newer GTK. Not reported upstream. |
+| KL-014 | MOPAC is unavailable with the pinned pDynamo3 and is not covered by CI. | `PDYNAMO3_REF` is `08f73f5`; it has no `QCModelMOPAC.py`, and `install.py` copies only `QCModelXTB.py`. The corrected model is in pDynamo3 `aaa476a`. | EH4-411. |
 
 ## 10. Evidence and limitations by platform/version
 
